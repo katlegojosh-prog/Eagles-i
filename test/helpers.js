@@ -30,6 +30,15 @@ function file(overrides = {}) {
   };
 }
 
+/** A tests/ path, so the "code changed without a test" rule stays quiet. */
+function testFile(overrides = {}) {
+  return file({
+    filename: 'test/unit.test.js',
+    patch: '@@ -0,0 +1,1 @@\n+test("works", () => {});',
+    ...overrides,
+  });
+}
+
 function checkRun(overrides = {}) {
   return { id: 1, name: 'ci/build', status: 'completed', conclusion: 'success', ...overrides };
 }
@@ -147,6 +156,44 @@ function mockLabels({ addStatus = 200, addError = null, existing = [] } = {}) {
   return { scope, records };
 }
 
+/** Mock GET /contents/{path}?ref=... with base64 text (or a status). */
+function mockContents(path, text, status = 200) {
+  const route = '/repos/' + OWNER + '/' + REPO + '/contents/' + encodeURIComponent(path);
+  const scope = nock(API).persist().get(route);
+  if (status !== 200) return scope.reply(status, { message: 'Not Found' });
+  return scope.query(true).reply(200, {
+    type: 'file',
+    encoding: 'base64',
+    content: Buffer.from(text, 'utf8').toString('base64'),
+  });
+}
+
+/** Mock GET /collaborators/{user}/permission. */
+function mockPermission(username, permission, status = 200) {
+  return nock(API)
+    .get('/repos/' + OWNER + '/' + REPO + '/collaborators/' + username + '/permission')
+    .reply(status, status === 200 ? { permission, user: { login: username } } : { message: 'Not Found' });
+}
+
+/** Mock GET /pulls/{n} for the /eagles-i review command. */
+function mockPullGet(sha = SHA, body = 'A description') {
+  return nock(API)
+    .get('/repos/' + OWNER + '/' + REPO + '/pulls/' + PR)
+    .reply(200, { number: PR, head: { sha }, body });
+}
+
+/** A context for an issue_comment event on the PR. */
+function makeCommentContext({ body = '/eagles-i review', commenter = 'writer' } = {}) {
+  const context = makeContext();
+  context.payload = {
+    action: 'created',
+    issue: { number: PR, pull_request: { url: 'https://api.github.com/x' } },
+    comment: { body, user: { login: commenter, type: 'User' } },
+    repository: { name: REPO, owner: { login: OWNER } },
+  };
+  return context;
+}
+
 function mockCommentCreate(id = 999) {
   const bodies = [];
   const scope = nock(API)
@@ -182,6 +229,7 @@ module.exports = {
   MARKER,
   LABELS,
   file,
+  testFile,
   checkRun,
   makeContext,
   mockFiles,
@@ -190,5 +238,9 @@ module.exports = {
   mockLabels,
   mockCommentCreate,
   mockCommentEdit,
+  mockContents,
+  mockPermission,
+  mockPullGet,
+  makeCommentContext,
   run,
 };
