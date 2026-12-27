@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Eagles-i V2 - one pull request review piece.
+ * Eagles-i V2.1 - one pull request review piece.
  *
  * Flow for pull_request opened / synchronize / reopened / ready_for_review,
  * and for an issue comment that starts with "/eagles-i review":
@@ -40,6 +40,7 @@ function findFailingChecks(checkRuns) {
     .filter((run) => FAILING_CONCLUSIONS.includes(String(run.conclusion || '').toLowerCase()))
     .map((run) =>
       makeFinding('checks', 'REVIEW', {
+        code: 'CHECK-FAIL',
         title: 'Check ' + run.name + ' ended with ' + run.conclusion,
       })
     );
@@ -214,6 +215,7 @@ async function syntaxFindings(octokit, owner, repo, sha, files, log) {
       findings.push(
         makeFinding('code', 'REVIEW', {
           file: file.filename,
+          code: 'CODE-SYNTAX',
           title: 'Syntax error: ' + result.message,
         })
       );
@@ -249,7 +251,11 @@ async function reviewPullRequest(context, { number, sha, body, env = process.env
   }
 
   const config = await loadConfig(octokit, owner, repo, defaultBranch, log);
+  const changedFiles = files;
   files = files.filter((file) => !isIgnored(file.filename, config.ignore));
+  const ignoredCount = changedFiles.length - files.length;
+  const skippedCount = files.filter((file) => !file.patch && file.status !== 'removed').length;
+  const aiOn = Boolean(env && env.GROQ_API_KEY);
 
   let checkRuns = [];
   try {
@@ -268,7 +274,7 @@ async function reviewPullRequest(context, { number, sha, body, env = process.env
     ...findFailingChecks(checkRuns),
   ];
 
-  if (env && env.GROQ_API_KEY) {
+  if (aiOn) {
     const aiFindings = await runAiPass({
       apiKey: env.GROQ_API_KEY,
       files,
@@ -279,7 +285,19 @@ async function reviewPullRequest(context, { number, sha, body, env = process.env
   }
 
   const verdict = verdictFor(findings);
-  const commentBody = renderComment({ verdict, findings, sha, marker: MARKER });
+  const commentBody = renderComment({
+    verdict,
+    findings,
+    sha,
+    marker: MARKER,
+    coverage: {
+      files: files.length,
+      ignored: ignoredCount,
+      skipped: skippedCount,
+      ai: aiOn,
+      aiReason: 'GROQ_API_KEY is not set',
+    },
+  });
 
   try {
     await upsertComment(octokit, owner, repo, number, commentBody, log);
