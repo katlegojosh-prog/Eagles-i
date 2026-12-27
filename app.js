@@ -1,12 +1,15 @@
 'use strict';
 
 /**
- * Eagles-i V1 - one pull request review piece.
+ * Eagles-i V2 - one pull request review piece.
  *
- * On pull_request opened / synchronize:
+ * Flow for pull_request opened / synchronize / reopened / ready_for_review,
+ * and for an issue comment that starts with "/eagles-i review":
  *  1. Probot checks the webhook signature (WEBHOOK_SECRET) before we get here.
- *  2. Read the PR diff (all pages) and the check runs of the head SHA (all pages).
- *  3. Find secrets in added lines, deletions, and failing checks.
+ *  2. Read the PR files (all pages), check runs (all pages) and .eagles-i.yml
+ *     from the default branch only.
+ *  3. Run the rule checks: secrets, risky changes, code errors, security
+ *     patterns, hygiene, failing checks. Then the optional Groq pass.
  *  4. Post one comment per PR (edit it on later commits) and set one label.
  */
 
@@ -18,138 +21,28 @@ const LABELS = {
   BLOCK: 'Eagles-i:block',
 };
 
-const MAX_FILES = 20;
-const MAX_REMOVED_RATIO = 0.6;
+const { verdictFor, renderComment, makeFinding } = require('./lib/findings');
+const { findSecrets } = require('./lib/secrets');
+const { findRiskyChanges, findDeletions, DEFAULT_MAX_FILES } = require('./lib/risky');
+const { findCodeErrors, checkSyntax } = require('./lib/code-errors');
+const { findSecurityPatterns } = require('./lib/security');
+const { findHygiene } = require('./lib/hygiene');
+const { loadConfig, isIgnored } = require('./lib/config');
+const { runAiPass } = require('./lib/ai');
+const { isTestPath } = require('./lib/paths');
 
-// Added lines only, case-insensitive.
-const SECRET_PATTERNS = [
-  { name: 'GitHub token ghp_', pattern: /ghp_[A-Za-z0-9]{10,}/i },
-  { name: 'GitHub token github_pat_', pattern: /github_pat_[A-Za-z0-9_]{10,}/i },
-  { name: 'AWS access key AKIA', pattern: /AKIA[0-9A-Z]{12,}/i },
-  { name: 'Slack token xoxb-', pattern: /xoxb-[A-Za-z0-9-]{10,}/i },
-  { name: 'Stripe live key sk_live', pattern: /sk_live_[A-Za-z0-9]{10,}/i },
-  {
-    name: 'JSON Web Token eyJ',
-    pattern: /\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}/i,
-  },
-  { name: 'private key block', pattern: /-----BEGIN [A-Z ]*PRIVATE KEY-----/i },
-  {
-    name: 'secret-like assignment',
-    pattern: /(password|passwd|api[_-]?key|secret|token)\b\s*[:=]\s*['"]?([^\s'"]{6,})/i,
-  },
-];
-
-// Lines with these words are obvious dummy values.
-const DUMMY_PATTERN = /(xxxx|changeme|change_me|example|placeholder|dummy|redacted|your[_-]?)/i;
-
-function isTestPath(path) {
-  return /^tests\//i.test(path) || /\/tests\//i.test(path);
-}
-
-function isDummy(line) {
-  return DUMMY_PATTERN.test(line);
-}
-
-/**
- * Walk the patch of one file and test added lines only.
- * Returns [{ file, line, name }], where line is the line number in the new file.
- */
-function scanPatch(file, findings) {
-  if (!file.patch || isTestPath(file.filename)) return;
-  let newLine = 0;
-  for (const raw of file.patch.split('\n')) {
-    const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw);
-    if (hunk) {
-      newLine = Number(hunk[1]);
-      continue;
-    }
-    if (raw.startsWith('+') && !raw.startsWith('+++')) {
-      const content = raw.slice(1);
-      if (!isDummy(content)) {
-        for (const { name, pattern } of SECRET_PATTERNS) {
-          if (pattern.test(content)) {
-            findings.push({ file: file.filename, line: newLine, name });
-            break;
-          }
-        }
-      }
-      newLine += 1;
-      continue;
-    }
-    if (raw.startsWith('-') && !raw.startsWith('---')) continue; // removed line: no new line number
-    newLine += 1; // context line
-  }
-}
-
-function findSecrets(files) {
-  const findings = [];
-  for (const file of files) scanPatch(file, findings);
-  return findings;
-}
-
-function findDeletions(files) {
-  const findings = [];
-  let additions = 0;
-  let deletions = 0;
-
-  for (const file of files) {
-    additions += file.additions || 0;
-    deletions += file.deletions || 0;
-    if (file.status === 'removed') {
-      findings.push({ kind: 'delete', text: 'Deleted file: ' + file.filename });
-    }
-  }
-
-  if (files.length > MAX_FILES) {
-    findings.push({
-      kind: 'size',
-      text: 'PR changes ' + files.length + ' files (limit ' + MAX_FILES + ')',
-    });
-  }
-
-  const changed = additions + deletions;
-  if (changed > 0 && deletions / changed > MAX_REMOVED_RATIO) {
-    findings.push({
-      kind: 'size',
-      text:
-        Math.round((deletions / changed) * 100) +
-        '% of changed lines removed (' +
-        deletions +
-        ' of ' +
-        changed +
-        ')',
-    });
-  }
-
-  return findings;
-}
-
+const MAX_SYNTAX_FILES = 15;
 const FAILING_CONCLUSIONS = ['failure', 'timed_out', 'action_required'];
+const REVIEW_COMMAND = /^\/eagles-i\s+review\b/i;
 
 function findFailingChecks(checkRuns) {
-  return checkRuns
+  return (checkRuns || [])
     .filter((run) => FAILING_CONCLUSIONS.includes(String(run.conclusion || '').toLowerCase()))
-    .map((run) => ({
-      kind: 'check',
-      text: 'Check ' + run.name + ' ended with ' + run.conclusion,
-    }));
-}
-
-function buildCommentBody({ verdict, findings, sha }) {
-  const lines = [MARKER, '🦅 Eagles-i Review - ' + verdict, ''];
-  if (findings.length === 0) {
-    lines.push('No findings.');
-  } else {
-    for (const finding of findings) {
-      const where = finding.file
-        ? finding.file + (finding.line ? ':' + finding.line : '')
-        : null;
-      const what = finding.name ? 'Secret pattern `' + finding.name + '`' : finding.text;
-      lines.push('- ' + (where ? what + ' in ' + where : what));
-    }
-  }
-  lines.push('', 'Commit: `' + sha + '`');
-  return lines.join('\n');
+    .map((run) =>
+      makeFinding('checks', 'REVIEW', {
+        title: 'Check ' + run.name + ' ended with ' + run.conclusion,
+      })
+    );
 }
 
 /** Retry once for 5xx errors only. */
@@ -247,7 +140,6 @@ async function removeLabelQuietly(octokit, owner, repo, issue_number, name, log)
     await octokit.rest.issues.removeLabel({ owner, repo, issue_number, name });
   } catch (error) {
     if (error.status === 404) return; // label was not on the PR
-    // Fork PRs often have no write permission. Log it and keep going.
     if (error.status === 403) {
       log.warn('Cannot remove label ' + name + ' (no write permission, e.g. fork PR)');
       return;
@@ -262,7 +154,6 @@ async function addLabel(octokit, owner, repo, issue_number, name, log) {
     return await add();
   } catch (error) {
     if (error.status === 422) {
-      // The label does not exist yet. Create it (422 here means it already exists).
       try {
         await octokit.rest.issues.createLabel({ owner, repo, name, color: 'ededed' });
       } catch (createError) {
@@ -270,7 +161,6 @@ async function addLabel(octokit, owner, repo, issue_number, name, log) {
       }
       return await add();
     }
-    // Fork PRs may have no write permission. Log and keep going.
     if (error.status === 403) {
       log.warn('Cannot add label ' + name + ' (no write permission, e.g. fork PR)');
       return;
@@ -279,7 +169,6 @@ async function addLabel(octokit, owner, repo, issue_number, name, log) {
   }
 }
 
-/** Add the verdict label and remove the other two. */
 async function setVerdictLabel(octokit, owner, repo, issue_number, target, log) {
   await addLabel(octokit, owner, repo, issue_number, target, log);
   for (const other of Object.values(LABELS)) {
@@ -289,20 +178,69 @@ async function setVerdictLabel(octokit, owner, repo, issue_number, target, log) 
   }
 }
 
-async function handlePullRequest(context) {
-  const log = context.log;
+/**
+ * Read the changed .js/.cjs/.mjs files at the head sha and parse them.
+ * A read error is logged and skipped: reads must never stop the review.
+ */
+async function syntaxFindings(octokit, owner, repo, sha, files, log) {
+  const findings = [];
+  const targets = (files || [])
+    .filter(
+      (file) =>
+        file.patch &&
+        file.status !== 'removed' &&
+        !isTestPath(file.filename) &&
+        /\.(c|m)?js$/i.test(file.filename) &&
+        !/node_modules\//.test(file.filename)
+    )
+    .slice(0, MAX_SYNTAX_FILES);
+
+  for (const file of targets) {
+    let source;
+    try {
+      const response = await withRetry(log, 'read contents', () =>
+        octokit.rest.repos.getContent({ owner, repo, path: file.filename, ref: sha })
+      );
+      const data = response && response.data;
+      if (!data || Array.isArray(data) || !data.content) continue;
+      source = Buffer.from(data.content, 'base64').toString('utf8');
+    } catch (error) {
+      log.debug('Syntax check skipped for ' + file.filename + ': ' + (error.message || 'read failed'));
+      continue;
+    }
+
+    const result = checkSyntax(source, file.filename);
+    if (!result.ok) {
+      findings.push(
+        makeFinding('code', 'REVIEW', {
+          file: file.filename,
+          title: 'Syntax error: ' + result.message,
+        })
+      );
+    }
+  }
+
+  return findings;
+}
+
+function repoParts(context) {
   const payload = context.payload;
+  return {
+    owner: payload.repository.owner.login,
+    repo: payload.repository.name,
+    defaultBranch: payload.repository.default_branch,
+  };
+}
+
+/** Run every check, then post the one comment and set the label. */
+async function reviewPullRequest(context, { number, sha, body, env = process.env } = {}) {
+  const log = context.log;
   const octokit = context.octokit;
-  const owner = payload.repository.owner.login;
-  const repo = payload.repository.name;
-  const number = payload.pull_request.number;
-  const sha = payload.pull_request.head.sha;
+  const { owner, repo, defaultBranch } = repoParts(context);
 
   log.info('Eagles-i review for ' + owner + '/' + repo + '#' + number + ' at ' + sha);
 
-  let files = [];
-  let checkRuns = [];
-
+  let files;
   try {
     files = await listPullRequestFiles(octokit, owner, repo, number, log);
   } catch (error) {
@@ -310,56 +248,160 @@ async function handlePullRequest(context) {
     return;
   }
 
+  const config = await loadConfig(octokit, owner, repo, defaultBranch, log);
+  files = files.filter((file) => !isIgnored(file.filename, config.ignore));
+
+  let checkRuns = [];
   try {
     checkRuns = await listCheckRuns(octokit, owner, repo, sha, log);
   } catch (error) {
     logApiError(log, 'list check runs', error);
-    // Keep going: the file checks can still give a verdict.
   }
 
-  const secretFindings = findSecrets(files);
-  const deletionFindings = findDeletions(files);
-  const checkFindings = findFailingChecks(checkRuns);
+  const findings = [
+    ...findSecrets(files),
+    ...findRiskyChanges(files, { maxFiles: config.max_files || DEFAULT_MAX_FILES }),
+    ...findCodeErrors(files),
+    ...findSecurityPatterns(files),
+    ...(await syntaxFindings(octokit, owner, repo, sha, files, log)),
+    ...findHygiene({ files, body }),
+    ...findFailingChecks(checkRuns),
+  ];
 
-  let verdict = 'SAFE';
-  const findings = [];
-
-  if (secretFindings.length > 0) {
-    // A secret always wins, even with deletions or failing checks.
-    verdict = 'BLOCK';
-    findings.push(...secretFindings);
-  } else {
-    if (deletionFindings.length > 0 || checkFindings.length > 0) verdict = 'REVIEW';
-    findings.push(...deletionFindings, ...checkFindings);
+  if (env && env.GROQ_API_KEY) {
+    const aiFindings = await runAiPass({
+      apiKey: env.GROQ_API_KEY,
+      files,
+      existing: findings,
+      log,
+    });
+    findings.push(...aiFindings);
   }
 
-  const body = buildCommentBody({ verdict, findings, sha });
-  const label = LABELS[verdict];
+  const verdict = verdictFor(findings);
+  const commentBody = renderComment({ verdict, findings, sha, marker: MARKER });
 
   try {
-    await upsertComment(octokit, owner, repo, number, body, log);
+    await upsertComment(octokit, owner, repo, number, commentBody, log);
   } catch (error) {
     logApiError(log, 'comment', error);
   }
 
   try {
-    await setVerdictLabel(octokit, owner, repo, number, label, log);
+    await setVerdictLabel(octokit, owner, repo, number, LABELS[verdict], log);
   } catch (error) {
     logApiError(log, 'label', error);
   }
 
   log.info('Eagles-i verdict for #' + number + ': ' + verdict);
+  return { verdict, findings };
+}
+
+async function handlePullRequest(context) {
+  const pull = context.payload.pull_request;
+  return reviewPullRequest(context, {
+    number: pull.number,
+    sha: pull.head.sha,
+    body: pull.body,
+  });
+}
+
+/** "/eagles-i review": writers and admins only, short note for anyone else. */
+async function handleIssueComment(context) {
+  const payload = context.payload;
+  if (!payload.issue || !payload.issue.pull_request) return;
+
+  const text = String((payload.comment && payload.comment.body) || '').trim();
+  if (!REVIEW_COMMAND.test(text)) return;
+
+  const user = payload.comment && payload.comment.user;
+  if (user && user.type === 'Bot') return;
+
+  const log = context.log;
+  const octokit = context.octokit;
+  const { owner, repo } = repoParts(context);
+  const number = payload.issue.number;
+  const username = user && user.login;
+
+  let permission = '';
+  try {
+    const response = await octokit.rest.repos.getCollaboratorPermissionLevel({
+      owner,
+      repo,
+      username,
+    });
+    permission = response && response.data ? response.data.permission : '';
+  } catch (error) {
+    logApiError(log, 'read comment permission', error);
+  }
+
+  if (permission !== 'admin' && permission !== 'write') {
+    try {
+      await octokit.rest.issues.createComment({
+        owner,
+        repo,
+        issue_number: number,
+        body:
+          'Eagles-i needs write or admin access to run a review. ' +
+          'This command was ignored for @' +
+          username +
+          '.',
+      });
+    } catch (error) {
+      logApiError(log, 'comment reply', error);
+    }
+    return;
+  }
+
+  let pull;
+  try {
+    const response = await withRetry(log, 'get pull request', () =>
+      octokit.rest.pulls.get({ owner, repo, pull_number: number })
+    );
+    pull = response && response.data;
+  } catch (error) {
+    logApiError(log, 'get pull request', error);
+    return;
+  }
+
+  return reviewPullRequest(context, {
+    number,
+    sha: pull.head.sha,
+    body: pull.body,
+  });
+}
+
+/** Kept for the V1 callers and tests. */
+function buildCommentBody({ verdict, findings, sha }) {
+  return renderComment({ verdict, findings, sha, marker: MARKER });
 }
 
 module.exports = (app) => {
-  app.on(['pull_request.opened', 'pull_request.synchronize'], handlePullRequest);
+  app.on(
+    [
+      'pull_request.opened',
+      'pull_request.synchronize',
+      'pull_request.reopened',
+      'pull_request.ready_for_review',
+    ],
+    handlePullRequest
+  );
+  app.on('issue_comment.created', handleIssueComment);
 };
 
 // Exposed for the tests.
 module.exports.handlePullRequest = handlePullRequest;
+module.exports.handleIssueComment = handleIssueComment;
+module.exports.reviewPullRequest = reviewPullRequest;
 module.exports.findSecrets = findSecrets;
 module.exports.findDeletions = findDeletions;
+module.exports.findRiskyChanges = findRiskyChanges;
+module.exports.findCodeErrors = findCodeErrors;
+module.exports.findSecurityPatterns = findSecurityPatterns;
+module.exports.findHygiene = findHygiene;
 module.exports.findFailingChecks = findFailingChecks;
+module.exports.checkSyntax = checkSyntax;
 module.exports.buildCommentBody = buildCommentBody;
+module.exports.runAiPass = runAiPass;
 module.exports.MARKER = MARKER;
 module.exports.LABELS = LABELS;
