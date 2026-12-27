@@ -10,6 +10,7 @@ const {
   MARKER,
   LABELS,
   file,
+  testFile,
   checkRun,
   makeContext,
   mockFiles,
@@ -27,7 +28,7 @@ test.afterEach(() => {
 });
 
 test('safe PR: posts a SAFE comment and adds Eagles-i:safe, no previous comment', async () => {
-  mockFiles([[file()]]);
+  mockFiles([[file(), testFile()]]);
   mockCheckRuns([[checkRun()]]);
   mockListComments([]); // no previous comment on first run
   const create = mockCommentCreate(101);
@@ -76,7 +77,10 @@ test('fix PR: removing the secret edits the SAME comment and switches the label 
 
   // First run: secret present -> BLOCK.
   mockFiles([
-    [file({ filename: 'src/secret.js', patch: '@@ -0,0 +1,1 @@\n+const token = "' + secret + '";' })],
+    [
+      file({ filename: 'src/secret.js', patch: '@@ -0,0 +1,1 @@\n+const token = "' + secret + '";' }),
+      testFile(),
+    ],
   ]);
   mockCheckRuns([[checkRun()]]);
   mockListComments([existingComment]);
@@ -92,7 +96,9 @@ test('fix PR: removing the secret edits the SAME comment and switches the label 
   nock.cleanAll();
 
   // Second run: same PR, secret removed -> SAFE, same comment edited, no new comment.
-  mockFiles([[file({ filename: 'src/secret.js', patch: '@@ -0,0 +1,1 @@\n+const value = readValueFromEnv();' })]]);
+  mockFiles([
+    [file({ filename: 'src/secret.js', patch: '@@ -0,0 +1,1 @@\n+const value = readValueFromEnv();' }), testFile()],
+  ]);
   mockCheckRuns([[checkRun()]]);
   mockListComments([{ ...existingComment, body: firstEdit.bodies[0] }]);
   const create = mockCommentCreate(999); // must NOT be used
@@ -109,7 +115,7 @@ test('fix PR: removing the secret edits the SAME comment and switches the label 
 });
 
 test('label already exists: addLabel returns 422, label is created (422 means it exists) and added again', async () => {
-  mockFiles([[file()]]);
+  mockFiles([[file(), testFile()]]);
   mockCheckRuns([[checkRun()]]);
   mockListComments([]);
   const create = mockCommentCreate(303);
@@ -144,7 +150,7 @@ test('label already exists: addLabel returns 422, label is created (422 means it
 });
 
 test('failing check run gives REVIEW and the review label', async () => {
-  mockFiles([[file()]]);
+  mockFiles([[file(), testFile()]]);
   mockCheckRuns([
     [checkRun({ name: 'lint', conclusion: 'timed_out' }), checkRun({ name: 'e2e', conclusion: 'action_required' })],
   ]);
