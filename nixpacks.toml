@@ -1,12 +1,10 @@
 # Railway (Nixpacks) build config for Eagles-i.
 # Node 20 comes from package.json "engines" ("node": ">=20").
-# Production install only: npm ci --omit=dev.
-# The repo has no package-lock.json, so the install phase writes one first;
-# npm ci stops with an error when the lock file is missing.
+# package-lock.json is in the repo, so the install is one step: npm ci --omit=dev.
 # (NPM_CONFIG_PRODUCTION is set in the service environment; this is the correct form.)
 
 [phases.install]
-cmds = ["npm install --package-lock-only --no-audit --no-fund", "npm ci --omit=dev"]
+cmds = ["npm ci --omit=dev"]
 
 [phases.build]
 cmds = []
