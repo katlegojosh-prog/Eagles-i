@@ -268,8 +268,8 @@ test('other secret patterns are found (AKIA, xoxb-, sk_live, JWT, private key, t
   assert.ok(body.includes('secret-like assignment'));
 });
 
-test('more than 20 files gives REVIEW', async () => {
-  const files = Array.from({ length: 21 }, (_, i) => file({ filename: 'src/f' + i + '.js' }));
+test('more than 50 files gives REVIEW', async () => {
+  const files = Array.from({ length: 51 }, (_, i) => file({ filename: 'src/f' + i + '.js' }));
   mockFiles([files]);
   mockCheckRuns([[checkRun()]]);
   mockListComments([]);
@@ -279,6 +279,6 @@ test('more than 20 files gives REVIEW', async () => {
   await run(makeContext());
 
   assert.ok(create.bodies[0].includes('🦅 Eagles-i Review - REVIEW'));
-  assert.ok(create.bodies[0].includes('21 files'));
+  assert.ok(create.bodies[0].includes('51 files'));
   assert.deepEqual(labels.records.added, [[LABELS.REVIEW]]);
 });
