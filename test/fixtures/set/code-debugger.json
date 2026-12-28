@@ -1,0 +1,29 @@
+{
+  "name": "code-debugger",
+  "label": "bad",
+  "category": "code",
+  "diff": [
+    {
+      "filename": "src/table.js",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,3 @@\n+function draw(rows) {\n+  debugger;\n+}"
+    },
+    {
+      "filename": "test/code-debugger.test.js",
+      "status": "added",
+      "additions": 1,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,1 @@\n+test(\"code-debugger\", () => {});"
+    }
+  ],
+  "expected": [
+    {
+      "source": "rules",
+      "code": "CODE-DEBUGGER",
+      "file": "src/table.js"
+    }
+  ],
+  "aiFindings": []
+}
