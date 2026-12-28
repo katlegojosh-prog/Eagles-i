@@ -1,0 +1,16 @@
+{
+  "name": "clean-license-year",
+  "label": "clean",
+  "category": "clean",
+  "diff": [
+    {
+      "filename": "LICENSE",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "patch": "@@ -1,1 +1,2 @@\n MIT License\n+Copyright 2026"
+    }
+  ],
+  "expected": [],
+  "aiFindings": []
+}
