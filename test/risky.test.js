@@ -67,9 +67,9 @@ test('URL dependency, committed .env file and a file with no patch give REVIEW',
 });
 
 test('deletions, file count and removed-line ratio give REVIEW', () => {
-  const many = Array.from({ length: 51 }, (_, i) => file({ filename: 'src/f' + i + '.js' }));
+  const many = Array.from({ length: 501 }, (_, i) => file({ filename: 'src/f' + i + '.js' }));
   const countText = titles(findRiskyChanges(many));
-  assert.ok(countText.includes('51 files (limit 50)'));
+  assert.ok(countText.includes('501 files (limit 500)'));
 
   const removed = titles(
     findRiskyChanges([file({ filename: 'src/gone.js', status: 'removed', additions: 0, deletions: 10 })])
