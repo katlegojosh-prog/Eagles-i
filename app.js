@@ -1,16 +1,17 @@
 'use strict';
 
 /**
- * Eagles-i V2.1 - one pull request review piece.
+ * Eagles-i V3 - one pull request review piece.
  *
  * Flow for pull_request opened / synchronize / reopened / ready_for_review,
  * and for an issue comment that starts with "/eagles-i review":
  *  1. Probot checks the webhook signature (WEBHOOK_SECRET) before we get here.
- *  2. Read the PR files (all pages), check runs (all pages) and .eagles-i.yml
- *     from the default branch only.
+ *  2. Read .eagles-i.yml from the default branch only, then the PR files page by
+ *     page within lib/limits.js, then the check runs.
  *  3. Run the rule checks: secrets, risky changes, code errors, security
  *     patterns, hygiene, failing checks. Then the optional Groq pass.
  *  4. Post one comment per PR (edit it on later commits) and set one label.
+ *     A partial scan never votes SAFE.
  */
 
 const MARKER = '<!-- eagles-i -->';
@@ -23,13 +24,15 @@ const LABELS = {
 
 const { verdictFor, renderComment, makeFinding } = require('./lib/findings');
 const { findSecrets } = require('./lib/secrets');
-const { findRiskyChanges, findDeletions, DEFAULT_MAX_FILES } = require('./lib/risky');
+const { findRiskyChanges, findDeletions } = require('./lib/risky');
 const { findCodeErrors, checkSyntax } = require('./lib/code-errors');
 const { findSecurityPatterns } = require('./lib/security');
 const { findHygiene } = require('./lib/hygiene');
-const { loadConfig, isIgnored } = require('./lib/config');
+const { loadConfig } = require('./lib/config');
 const { runAiPass } = require('./lib/ai');
 const { isTestPath } = require('./lib/paths');
+const { LIMITS } = require('./lib/limits');
+const { scanPullRequestFiles } = require('./lib/scan');
 
 const MAX_SYNTAX_FILES = 15;
 const FAILING_CONCLUSIONS = ['failure', 'timed_out', 'action_required'];
@@ -76,15 +79,8 @@ function logApiError(log, label, error) {
   log.error('GitHub API error on ' + label + ' (' + status + '): ' + error.message);
 }
 
-async function listPullRequestFiles(octokit, owner, repo, pull_number, log) {
-  return withRetry(log, 'list files', () =>
-    octokit.paginate(octokit.rest.pulls.listFiles, {
-      owner,
-      repo,
-      pull_number,
-      per_page: 100,
-    })
-  );
+async function listPullRequestFiles(octokit, owner, repo, pull_number, log, ignore) {
+  return scanPullRequestFiles({ octokit, owner, repo, pull_number, log, ignore });
 }
 
 async function listCheckRuns(octokit, owner, repo, ref, log) {
@@ -242,19 +238,17 @@ async function reviewPullRequest(context, { number, sha, body, env = process.env
 
   log.info('Eagles-i review for ' + owner + '/' + repo + '#' + number + ' at ' + sha);
 
-  let files;
+  const config = await loadConfig(octokit, owner, repo, defaultBranch, log);
+
+  let scan;
   try {
-    files = await listPullRequestFiles(octokit, owner, repo, number, log);
+    scan = await listPullRequestFiles(octokit, owner, repo, number, log, config.ignore);
   } catch (error) {
     logApiError(log, 'list files', error);
     return;
   }
 
-  const config = await loadConfig(octokit, owner, repo, defaultBranch, log);
-  const changedFiles = files;
-  files = files.filter((file) => !isIgnored(file.filename, config.ignore));
-  const ignoredCount = changedFiles.length - files.length;
-  const skippedCount = files.filter((file) => !file.patch && file.status !== 'removed').length;
+  const files = scan.files;
   const aiOn = Boolean(env && env.GROQ_API_KEY);
 
   let checkRuns = [];
@@ -266,7 +260,7 @@ async function reviewPullRequest(context, { number, sha, body, env = process.env
 
   const findings = [
     ...findSecrets(files),
-    ...findRiskyChanges(files, { maxFiles: config.max_files || DEFAULT_MAX_FILES }),
+    ...findRiskyChanges(files, { maxFiles: config.max_files || LIMITS.MAX_FILES }),
     ...findCodeErrors(files),
     ...findSecurityPatterns(files),
     ...(await syntaxFindings(octokit, owner, repo, sha, files, log)),
@@ -284,19 +278,29 @@ async function reviewPullRequest(context, { number, sha, body, env = process.env
     findings.push(...aiFindings);
   }
 
-  const verdict = verdictFor(findings);
+  // A partial scan is never SAFE: some files were not read.
+  let verdict = verdictFor(findings);
+  if (scan.partial.length > 0 && verdict === 'SAFE') verdict = 'REVIEW';
+
+  const coverage = {
+    files: scan.reviewed,
+    total: scan.seen,
+    ignored: scan.skipped.ignore,
+    generated: scan.skipped.generated,
+    binary: scan.skipped.binary,
+    large: scan.skipped.large,
+    partial: scan.partial,
+    ai: aiOn,
+    aiReason: 'GROQ_API_KEY is not set',
+  };
+
   const commentBody = renderComment({
     verdict,
     findings,
     sha,
     marker: MARKER,
-    coverage: {
-      files: files.length,
-      ignored: ignoredCount,
-      skipped: skippedCount,
-      ai: aiOn,
-      aiReason: 'GROQ_API_KEY is not set',
-    },
+    coverage,
+    partial: scan.partial,
   });
 
   try {
@@ -312,7 +316,7 @@ async function reviewPullRequest(context, { number, sha, body, env = process.env
   }
 
   log.info('Eagles-i verdict for #' + number + ': ' + verdict);
-  return { verdict, findings };
+  return { verdict, findings, coverage, partial: scan.partial };
 }
 
 async function handlePullRequest(context) {
