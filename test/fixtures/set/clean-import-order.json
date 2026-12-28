@@ -1,0 +1,23 @@
+{
+  "name": "clean-import-order",
+  "label": "clean",
+  "category": "clean",
+  "diff": [
+    {
+      "filename": "src/index.js",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "patch": "@@ -1,3 +1,3 @@\n-const fs = require(\"fs\");\n const os = require(\"os\");\n+const fs = require(\"fs\");"
+    },
+    {
+      "filename": "test/index.test.js",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "patch": "@@ -1,1 +1,2 @@\n test('index', () => {\n+  // Import order changed.\n });"
+    }
+  ],
+  "expected": [],
+  "aiFindings": []
+}
