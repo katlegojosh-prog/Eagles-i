@@ -1,0 +1,16 @@
+{
+  "name": "clean-svg-icon",
+  "label": "clean",
+  "category": "clean",
+  "diff": [
+    {
+      "filename": "assets/icon.svg",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "patch": "@@ -1,2 +1,3 @@\n <svg>\n+  <circle cx=\"12\" cy=\"12\" r=\"8\" />\n </svg>"
+    }
+  ],
+  "expected": [],
+  "aiFindings": []
+}
