@@ -1,0 +1,29 @@
+{
+  "name": "security-eval",
+  "label": "bad",
+  "category": "security",
+  "diff": [
+    {
+      "filename": "src/run.js",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,3 @@\n+function run(userInput) {\n+  return eval(userInput);\n+}"
+    },
+    {
+      "filename": "test/security-eval.test.js",
+      "status": "added",
+      "additions": 1,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,1 @@\n+test(\"security-eval\", () => {});"
+    }
+  ],
+  "expected": [
+    {
+      "source": "rules",
+      "code": "SEC-EVAL",
+      "file": "src/run.js"
+    }
+  ],
+  "aiFindings": []
+}
