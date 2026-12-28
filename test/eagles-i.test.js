@@ -268,9 +268,14 @@ test('other secret patterns are found (AKIA, xoxb-, sk_live, JWT, private key, t
   assert.ok(body.includes('secret-like assignment'));
 });
 
-test('more than 50 files gives REVIEW', async () => {
-  const files = Array.from({ length: 51 }, (_, i) => file({ filename: 'src/f' + i + '.js' }));
-  mockFiles([files]);
+test('a PR over 50 files is fully scanned across pages, with no 50-file cap', async () => {
+  const page1 = Array.from({ length: 100 }, (_, i) =>
+    file({ filename: 'src/f' + i + '.js', patch: '@@ -1,1 +1,2 @@\n a\n+b' })
+  );
+  const page2 = Array.from({ length: 20 }, (_, i) =>
+    file({ filename: 'src/g' + i + '.js', patch: '@@ -1,1 +1,2 @@\n a\n+b' })
+  );
+  mockFiles([page1, page2]);
   mockCheckRuns([[checkRun()]]);
   mockListComments([]);
   const create = mockCommentCreate(909);
@@ -278,7 +283,9 @@ test('more than 50 files gives REVIEW', async () => {
 
   await run(makeContext());
 
-  assert.ok(create.bodies[0].includes('🦅 Eagles-i Review - REVIEW'));
-  assert.ok(create.bodies[0].includes('51 files'));
+  const body = create.bodies[0];
+  assert.ok(body.includes('120/120 files reviewed (100%)'), 'every file was reviewed');
+  assert.ok(body.includes('scan complete'), 'the scan is complete');
+  assert.ok(!body.includes('partial:'), 'no partial reason');
   assert.deepEqual(labels.records.added, [[LABELS.REVIEW]]);
 });
