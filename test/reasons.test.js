@@ -125,7 +125,7 @@ test('summary, category lines and coverage line render for BLOCK, REVIEW and a s
   assert.ok(body.includes('Coverage: 2/3 files reviewed (67%)'));
   assert.ok(body.includes('skipped: 0 ignore, 0 generated/lock, 1 binary or no patch, 0 over 1 MB'));
   assert.ok(body.includes('scan complete'));
-  assert.ok(body.includes('AI pass off (GROQ_API_KEY is not set)'), 'AI pass is off without a key');
+  assert.ok(body.includes('AI not configured (rules only)'), 'AI state is stated without a key');
   assert.ok(body.includes('config/prod.env:1 HIGH [SECRET-GHP] Secret pattern'));
   assert.ok(body.includes('  why: '));
   assert.ok(body.includes('  fix: '));
