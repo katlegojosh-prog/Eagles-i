@@ -116,9 +116,15 @@ test('summary, category lines and coverage line render for BLOCK, REVIEW and a s
   assert.ok(body.includes('Summary: 1 block'));
   assert.ok(body.includes('high 1'), 'one high finding');
   assert.ok(body.includes('Secrets: finds tokens, keys and private keys in added lines - 1 finding'));
-  assert.ok(body.includes('Risky changes: checks scripts, workflows, env files, deletions and diff size - 1 finding'));
-  assert.ok(body.includes('Coverage: 3 files reviewed'));
-  assert.ok(body.includes('1 not scanned (binary or no patch)'));
+  assert.ok(
+    body.includes(
+      'Risky changes: checks scripts, workflows, env files, deletions and diff size - 0 findings'
+    ),
+    'a skipped binary file is not passed to the rule checks'
+  );
+  assert.ok(body.includes('Coverage: 2/3 files reviewed (67%)'));
+  assert.ok(body.includes('skipped: 0 ignore, 0 generated/lock, 1 binary or no patch, 0 over 1 MB'));
+  assert.ok(body.includes('scan complete'));
   assert.ok(body.includes('AI pass off (GROQ_API_KEY is not set)'), 'AI pass is off without a key');
   assert.ok(body.includes('config/prod.env:1 HIGH [SECRET-GHP] Secret pattern'));
   assert.ok(body.includes('  why: '));
