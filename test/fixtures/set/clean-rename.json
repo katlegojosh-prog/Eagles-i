@@ -1,0 +1,23 @@
+{
+  "name": "clean-rename",
+  "label": "clean",
+  "category": "clean",
+  "diff": [
+    {
+      "filename": "src/app.js",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "patch": "@@ -1,2 +1,2 @@\n-const count = rows.length;\n+const total = rows.length;\n render(total);"
+    },
+    {
+      "filename": "test/app.test.js",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "patch": "@@ -1,1 +1,2 @@\n test('render', () => {\n+  // Still covered after the rename.\n });"
+    }
+  ],
+  "expected": [],
+  "aiFindings": []
+}
