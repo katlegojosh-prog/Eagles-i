@@ -1,0 +1,37 @@
+{
+  "name": "ai-float-money",
+  "label": "bad",
+  "category": "ai-only",
+  "diff": [
+    {
+      "filename": "src/money.js",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,3 @@\n+function addMoney(a, b) {\n+  return a + b;\n+}"
+    },
+    {
+      "filename": "test/ai-float-money.test.js",
+      "status": "added",
+      "additions": 1,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,1 @@\n+test(\"ai-float-money\", () => {});"
+    }
+  ],
+  "expected": [
+    {
+      "source": "ai",
+      "title": "Float arithmetic for money"
+    }
+  ],
+  "aiFindings": [
+    {
+      "file": "src/money.js",
+      "line": 2,
+      "severity": "high",
+      "title": "Float arithmetic for money",
+      "why": "Binary floats lose cents when amounts are added.",
+      "fix": "Store cents as integers."
+    }
+  ]
+}
