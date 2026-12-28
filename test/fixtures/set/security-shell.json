@@ -1,0 +1,29 @@
+{
+  "name": "security-shell",
+  "label": "bad",
+  "category": "security",
+  "diff": [
+    {
+      "filename": "src/deploy.js",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,3 @@\n+function clean(dir) {\n+  exec(\"rm -rf \" + dir, callback);\n+}"
+    },
+    {
+      "filename": "test/security-shell.test.js",
+      "status": "added",
+      "additions": 1,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,1 @@\n+test(\"security-shell\", () => {});"
+    }
+  ],
+  "expected": [
+    {
+      "source": "rules",
+      "code": "SEC-SHELL",
+      "file": "src/deploy.js"
+    }
+  ],
+  "aiFindings": []
+}
