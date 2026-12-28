@@ -1,0 +1,16 @@
+{
+  "name": "clean-test-new",
+  "label": "clean",
+  "category": "clean",
+  "diff": [
+    {
+      "filename": "test/health.test.js",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "patch": "@@ -1,2 +1,3 @@\n test('works', () => {\n+  // This test is quick and has no setup.\n   expect(true).toBe(true);"
+    }
+  ],
+  "expected": [],
+  "aiFindings": []
+}
