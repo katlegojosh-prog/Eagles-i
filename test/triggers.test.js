@@ -48,7 +48,7 @@ test('/eagles-i review by a writer runs the full review', async () => {
   assert.equal(create.bodies.length, 1);
   assert.ok(create.bodies[0].startsWith('<!-- eagles-i -->'));
   assert.ok(create.bodies[0].includes('Commit: `' + SHA + '`'));
-  assert.deepEqual(labels.records.added, [['Eagles-i:safe']]);
+  assert.deepEqual(labels.records.added, [['Eagles-i:rules-only']]);
 });
 
 test('/eagles-i review by a reader gets a short note and no review', async () => {
