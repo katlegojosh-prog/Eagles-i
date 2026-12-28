@@ -1,0 +1,29 @@
+{
+  "name": "code-empty-catch",
+  "label": "bad",
+  "category": "code",
+  "diff": [
+    {
+      "filename": "src/fetch.js",
+      "status": "modified",
+      "additions": 5,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,5 @@\n+function load() {\n+  try {\n+    run();\n+  } catch (error) {}\n+}"
+    },
+    {
+      "filename": "test/code-empty-catch.test.js",
+      "status": "added",
+      "additions": 1,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,1 @@\n+test(\"code-empty-catch\", () => {});"
+    }
+  ],
+  "expected": [
+    {
+      "source": "rules",
+      "code": "CODE-CATCH",
+      "file": "src/fetch.js"
+    }
+  ],
+  "aiFindings": []
+}
