@@ -1,0 +1,37 @@
+{
+  "name": "ai-off-by-one",
+  "label": "bad",
+  "category": "ai-only",
+  "diff": [
+    {
+      "filename": "src/pagination.js",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,3 @@\n+function pageCount(total, size) {\n+  return Math.floor(total / size);\n+}"
+    },
+    {
+      "filename": "test/ai-off-by-one.test.js",
+      "status": "added",
+      "additions": 1,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,1 @@\n+test(\"ai-off-by-one\", () => {});"
+    }
+  ],
+  "expected": [
+    {
+      "source": "ai",
+      "title": "Off-by-one in page count"
+    }
+  ],
+  "aiFindings": [
+    {
+      "file": "src/pagination.js",
+      "line": 2,
+      "severity": "high",
+      "title": "Off-by-one in page count",
+      "why": "The last partial page is dropped when total is not a multiple of size.",
+      "fix": "Use Math.ceil(total / size)."
+    }
+  ]
+}
