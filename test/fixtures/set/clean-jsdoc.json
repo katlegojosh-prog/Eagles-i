@@ -1,0 +1,23 @@
+{
+  "name": "clean-jsdoc",
+  "label": "clean",
+  "category": "clean",
+  "diff": [
+    {
+      "filename": "src/api.js",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "patch": "@@ -1,2 +1,3 @@\n function getUser(id) {\n+  // Returns the user for this id.\n   return users[id];"
+    },
+    {
+      "filename": "test/api.test.js",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "patch": "@@ -1,1 +1,2 @@\n test('getUser', () => {\n+  // The main path is covered.\n });"
+    }
+  ],
+  "expected": [],
+  "aiFindings": []
+}
