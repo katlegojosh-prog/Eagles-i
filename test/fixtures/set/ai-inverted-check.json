@@ -1,0 +1,37 @@
+{
+  "name": "ai-inverted-check",
+  "label": "bad",
+  "category": "ai-only",
+  "diff": [
+    {
+      "filename": "src/access.js",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,3 @@\n+function canEdit(user) {\n+  return !user.isAdmin;\n+}"
+    },
+    {
+      "filename": "test/ai-inverted-check.test.js",
+      "status": "added",
+      "additions": 1,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,1 @@\n+test(\"ai-inverted-check\", () => {});"
+    }
+  ],
+  "expected": [
+    {
+      "source": "ai",
+      "title": "Inverted permission check"
+    }
+  ],
+  "aiFindings": [
+    {
+      "file": "src/access.js",
+      "line": 2,
+      "severity": "high",
+      "title": "Inverted permission check",
+      "why": "The check allows everyone except admins to edit.",
+      "fix": "Return user.isAdmin."
+    }
+  ]
+}
