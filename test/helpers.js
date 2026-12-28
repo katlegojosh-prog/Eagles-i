@@ -221,6 +221,7 @@ async function run(context) {
 }
 
 module.exports = {
+  TestOctokit,
   API,
   OWNER,
   REPO,
