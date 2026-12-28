@@ -1,0 +1,29 @@
+{
+  "name": "security-html",
+  "label": "bad",
+  "category": "security",
+  "diff": [
+    {
+      "filename": "src/render.js",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,3 @@\n+function render(output, userHtml) {\n+  output.innerHTML = userHtml;\n+}"
+    },
+    {
+      "filename": "test/security-html.test.js",
+      "status": "added",
+      "additions": 1,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,1 @@\n+test(\"security-html\", () => {});"
+    }
+  ],
+  "expected": [
+    {
+      "source": "rules",
+      "code": "SEC-HTML",
+      "file": "src/render.js"
+    }
+  ],
+  "aiFindings": []
+}
