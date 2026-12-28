@@ -9,9 +9,10 @@
  *  2. Read .eagles-i.yml from the default branch only, then the PR files page by
  *     page within lib/limits.js, then the check runs.
  *  3. Run the rule checks: secrets, risky changes, code errors, security
- *     patterns, hygiene, failing checks. Then the optional Groq pass.
+ *     patterns, hygiene, failing checks. Then the optional Groq pass, within
+ *     the AI budget.
  *  4. Post one comment per PR (edit it on later commits) and set one label.
- *     A partial scan never votes SAFE.
+ *     A partial scan or an incomplete AI pass never votes SAFE.
  */
 
 const MARKER = '<!-- eagles-i -->';
@@ -20,7 +21,15 @@ const LABELS = {
   SAFE: 'Eagles-i:safe',
   REVIEW: 'Eagles-i:review',
   BLOCK: 'Eagles-i:block',
+  RULES_ONLY: 'Eagles-i:rules-only',
 };
+
+/** BLOCK -> block, REVIEW -> review, SAFE -> safe (AI on) or rules-only. */
+function labelFor(verdict, aiState) {
+  if (verdict === 'BLOCK') return LABELS.BLOCK;
+  if (verdict === 'REVIEW') return LABELS.REVIEW;
+  return aiState === 'off' ? LABELS.RULES_ONLY : LABELS.SAFE;
+}
 
 const { verdictFor, renderComment, makeFinding } = require('./lib/findings');
 const { findSecrets } = require('./lib/secrets');
@@ -30,6 +39,7 @@ const { findSecurityPatterns } = require('./lib/security');
 const { findHygiene } = require('./lib/hygiene');
 const { loadConfig } = require('./lib/config');
 const { runAiPass } = require('./lib/ai');
+const { runAiReview } = require('./lib/ai-runner');
 const { isTestPath } = require('./lib/paths');
 const { LIMITS } = require('./lib/limits');
 const { scanPullRequestFiles } = require('./lib/scan');
@@ -230,8 +240,17 @@ function repoParts(context) {
   };
 }
 
+/** The AI budget is per installation; fall back to the owner for old payloads. */
+function installationIdOf(context) {
+  const payload = context.payload;
+  if (payload.installation && payload.installation.id !== undefined) {
+    return payload.installation.id;
+  }
+  return (payload.repository.owner && payload.repository.owner.login) || 'owner';
+}
+
 /** Run every check, then post the one comment and set the label. */
-async function reviewPullRequest(context, { number, sha, body, env = process.env } = {}) {
+async function reviewPullRequest(context, { number, sha, body, env = process.env, aiRuntime } = {}) {
   const log = context.log;
   const octokit = context.octokit;
   const { owner, repo, defaultBranch } = repoParts(context);
@@ -249,7 +268,7 @@ async function reviewPullRequest(context, { number, sha, body, env = process.env
   }
 
   const files = scan.files;
-  const aiOn = Boolean(env && env.GROQ_API_KEY);
+  const aiApiKey = env && env.GROQ_API_KEY;
 
   let checkRuns = [];
   try {
@@ -268,19 +287,24 @@ async function reviewPullRequest(context, { number, sha, body, env = process.env
     ...findFailingChecks(checkRuns),
   ];
 
-  if (aiOn) {
-    const aiFindings = await runAiPass({
-      apiKey: env.GROQ_API_KEY,
+  let ai = { state: 'off', reason: 'not configured', findings: [] };
+  if (aiApiKey) {
+    ai = await runAiReview({
+      apiKey: aiApiKey,
       files,
       existing: findings,
       log,
+      installationId: installationIdOf(context),
+      repoKey: owner + '/' + repo,
+      ...(aiRuntime || {}),
     });
-    findings.push(...aiFindings);
+    findings.push(...(ai.findings || []));
   }
 
-  // A partial scan is never SAFE: some files were not read.
+  // A partial scan or an incomplete AI pass is never SAFE.
   let verdict = verdictFor(findings);
   if (scan.partial.length > 0 && verdict === 'SAFE') verdict = 'REVIEW';
+  if (ai.state === 'incomplete' && verdict === 'SAFE') verdict = 'REVIEW';
 
   const coverage = {
     files: scan.reviewed,
@@ -290,8 +314,8 @@ async function reviewPullRequest(context, { number, sha, body, env = process.env
     binary: scan.skipped.binary,
     large: scan.skipped.large,
     partial: scan.partial,
-    ai: aiOn,
-    aiReason: 'GROQ_API_KEY is not set',
+    aiState: ai.state,
+    aiReason: ai.reason,
   };
 
   const commentBody = renderComment({
@@ -301,6 +325,7 @@ async function reviewPullRequest(context, { number, sha, body, env = process.env
     marker: MARKER,
     coverage,
     partial: scan.partial,
+    aiState: ai.state,
   });
 
   try {
@@ -310,13 +335,13 @@ async function reviewPullRequest(context, { number, sha, body, env = process.env
   }
 
   try {
-    await setVerdictLabel(octokit, owner, repo, number, LABELS[verdict], log);
+    await setVerdictLabel(octokit, owner, repo, number, labelFor(verdict, ai.state), log);
   } catch (error) {
     logApiError(log, 'label', error);
   }
 
   log.info('Eagles-i verdict for #' + number + ': ' + verdict);
-  return { verdict, findings, coverage, partial: scan.partial };
+  return { verdict, findings, coverage, partial: scan.partial, ai };
 }
 
 async function handlePullRequest(context) {
@@ -415,6 +440,7 @@ module.exports = (app) => {
 module.exports.handlePullRequest = handlePullRequest;
 module.exports.handleIssueComment = handleIssueComment;
 module.exports.reviewPullRequest = reviewPullRequest;
+module.exports.labelFor = labelFor;
 module.exports.findSecrets = findSecrets;
 module.exports.findDeletions = findDeletions;
 module.exports.findRiskyChanges = findRiskyChanges;
