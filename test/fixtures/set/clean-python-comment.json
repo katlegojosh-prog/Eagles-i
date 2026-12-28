@@ -1,0 +1,23 @@
+{
+  "name": "clean-python-comment",
+  "label": "clean",
+  "category": "clean",
+  "diff": [
+    {
+      "filename": "src/task.py",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "patch": "@@ -1,2 +1,3 @@\n def run():\n+    # Sort before output.\n     return 1"
+    },
+    {
+      "filename": "test/clean-python-comment.test.js",
+      "status": "added",
+      "additions": 1,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,1 @@\n+test(\"clean-python-comment\", () => {});"
+    }
+  ],
+  "expected": [],
+  "aiFindings": []
+}
