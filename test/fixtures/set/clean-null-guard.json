@@ -1,0 +1,23 @@
+{
+  "name": "clean-null-guard",
+  "label": "clean",
+  "category": "clean",
+  "diff": [
+    {
+      "filename": "src/parse.js",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "patch": "@@ -1,2 +1,3 @@\n function parse(value) {\n+  if (value == null) return null;\n   return JSON.parse(value);"
+    },
+    {
+      "filename": "test/parse.test.js",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "patch": "@@ -1,1 +1,2 @@\n test('parse', () => {\n+  // Edge case added.\n });"
+    }
+  ],
+  "expected": [],
+  "aiFindings": []
+}
