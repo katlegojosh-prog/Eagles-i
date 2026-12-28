@@ -1,0 +1,16 @@
+{
+  "name": "clean-fixture-json",
+  "label": "clean",
+  "category": "clean",
+  "diff": [
+    {
+      "filename": "test/fixtures/data.json",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 0,
+      "patch": "@@ -1,2 +1,3 @@\n {\n+  \"name\": \"sample\",\n   \"value\": 1\n }"
+    }
+  ],
+  "expected": [],
+  "aiFindings": []
+}
