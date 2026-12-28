@@ -27,7 +27,7 @@ test.afterEach(() => {
   nock.enableNetConnect();
 });
 
-test('safe PR: posts a SAFE comment and adds Eagles-i:safe, no previous comment', async () => {
+test('safe PR: posts a SAFE comment and adds Eagles-i:rules-only, no previous comment', async () => {
   mockFiles([[file(), testFile()]]);
   mockCheckRuns([[checkRun()]]);
   mockListComments([]); // no previous comment on first run
@@ -41,7 +41,7 @@ test('safe PR: posts a SAFE comment and adds Eagles-i:safe, no previous comment'
   assert.ok(body.startsWith(MARKER));
   assert.ok(body.includes('🦅 Eagles-i Review - SAFE'));
   assert.ok(body.includes('Commit: `'));
-  assert.deepEqual(labels.records.added, [[LABELS.SAFE]]);
+  assert.deepEqual(labels.records.added, [[LABELS.RULES_ONLY]], 'no AI key means the rules-only label');
   assert.ok(create.scope.isDone(), 'comment create was called');
 });
 
@@ -71,7 +71,7 @@ test('secret PR: fake ghp_ token in an added line gives BLOCK even with a delete
   assert.deepEqual(labels.records.added, [[LABELS.BLOCK]]);
 });
 
-test('fix PR: removing the secret edits the SAME comment and switches the label to safe', async () => {
+test('fix PR: removing the secret edits the SAME comment and switches the label to rules-only', async () => {
   const secret = 'ghp_' + 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8';
   const existingComment = { id: 555, body: MARKER + '\n🦅 Eagles-i Review - BLOCK\nold' };
 
@@ -85,13 +85,13 @@ test('fix PR: removing the secret edits the SAME comment and switches the label 
   mockCheckRuns([[checkRun()]]);
   mockListComments([existingComment]);
   const firstEdit = mockCommentEdit(555);
-  const firstLabels = mockLabels({ existing: [LABELS.SAFE] });
+  const firstLabels = mockLabels({ existing: [LABELS.RULES_ONLY] });
 
   await run(makeContext());
   assert.equal(firstEdit.bodies.length, 1);
   assert.ok(firstEdit.bodies[0].includes('BLOCK'));
   assert.deepEqual(firstLabels.records.added, [[LABELS.BLOCK]]);
-  assert.ok(firstLabels.records.removed.includes(LABELS.SAFE));
+  assert.ok(firstLabels.records.removed.includes(LABELS.RULES_ONLY));
 
   nock.cleanAll();
 
@@ -110,7 +110,7 @@ test('fix PR: removing the secret edits the SAME comment and switches the label 
   assert.equal(secondEdit.bodies.length, 1, 'same comment edited');
   assert.ok(secondEdit.bodies[0].includes('🦅 Eagles-i Review - SAFE'));
   assert.equal(create.bodies.length, 0, 'no second comment posted');
-  assert.deepEqual(secondLabels.records.added, [[LABELS.SAFE]]);
+  assert.deepEqual(secondLabels.records.added, [[LABELS.RULES_ONLY]]);
   assert.ok(secondLabels.records.removed.includes(LABELS.BLOCK));
 });
 
@@ -136,7 +136,7 @@ test('label already exists: addLabel returns 422, label is created (422 means it
       return true;
     })
     .once()
-    .reply(200, [{ name: 'Eagles-i:safe' }]);
+    .reply(200, [{ name: 'Eagles-i:rules-only' }]);
   nock(API)
     .delete(/\/repos\/octo\/repo\/issues\/7\/labels\/.*/)
     .twice()
@@ -144,7 +144,7 @@ test('label already exists: addLabel returns 422, label is created (422 means it
 
   await run(makeContext());
 
-  assert.deepEqual(added, [[LABELS.SAFE]]);
+  assert.deepEqual(added, [[LABELS.RULES_ONLY]]);
   assert.equal(create.bodies.length, 1);
   assert.ok(create.scope.isDone(), 'comment was posted');
 });
@@ -231,7 +231,7 @@ test('dummy values and tests/ paths are skipped', async () => {
   await run(makeContext());
 
   assert.ok(create.bodies[0].includes('🦅 Eagles-i Review - SAFE'));
-  assert.deepEqual(labels.records.added, [[LABELS.SAFE]]);
+  assert.deepEqual(labels.records.added, [[LABELS.RULES_ONLY]]);
 });
 
 test('other secret patterns are found (AKIA, xoxb-, sk_live, JWT, private key, token=value)', async () => {
