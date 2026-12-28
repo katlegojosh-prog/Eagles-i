@@ -1,0 +1,37 @@
+{
+  "name": "ai-missing-await",
+  "label": "bad",
+  "category": "ai-only",
+  "diff": [
+    {
+      "filename": "src/load.js",
+      "status": "modified",
+      "additions": 4,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,3 @@\n+async function load(id) {\n+  const data = fetchUser(id);\n+  return data.name;\n+}"
+    },
+    {
+      "filename": "test/ai-missing-await.test.js",
+      "status": "added",
+      "additions": 1,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,1 @@\n+test(\"ai-missing-await\", () => {});"
+    }
+  ],
+  "expected": [
+    {
+      "source": "ai",
+      "title": "Missing await"
+    }
+  ],
+  "aiFindings": [
+    {
+      "file": "src/load.js",
+      "line": 2,
+      "severity": "high",
+      "title": "Missing await on fetchUser",
+      "why": "data is a promise, so data.name is undefined.",
+      "fix": "Use await fetchUser(id)."
+    }
+  ]
+}
