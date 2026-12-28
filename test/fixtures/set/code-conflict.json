@@ -1,0 +1,29 @@
+{
+  "name": "code-conflict",
+  "label": "bad",
+  "category": "code",
+  "diff": [
+    {
+      "filename": "src/merge.js",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,3 @@\n+function merge(a, b) {\n+<<<<<<< HEAD\n+}"
+    },
+    {
+      "filename": "test/code-conflict.test.js",
+      "status": "added",
+      "additions": 1,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,1 @@\n+test(\"code-conflict\", () => {});"
+    }
+  ],
+  "expected": [
+    {
+      "source": "rules",
+      "code": "CODE-CONFLICT",
+      "file": "src/merge.js"
+    }
+  ],
+  "aiFindings": []
+}
