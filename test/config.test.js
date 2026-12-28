@@ -71,7 +71,7 @@ test('ignore from the default branch skips the file, and max_files comes from th
   await run(context);
 
   assert.ok(create.bodies[0].includes('🦅 Eagles-i Review - SAFE'), 'ignored file was skipped');
-  assert.deepEqual(labels.records.added, [['Eagles-i:safe']]);
+  assert.deepEqual(labels.records.added, [['Eagles-i:rules-only']]);
 });
 
 test('a missing .eagles-i.yml means defaults', async () => {
