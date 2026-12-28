@@ -151,7 +151,7 @@ test('a rate-limited file list gives a partial scan and writes the partial heade
 
   assert.equal(create.bodies.length, 1, 'the comment still says what happened');
   const body = create.bodies[0];
-  assert.ok(body.includes('🦅 Eagles-i Review - REVIEW (partial: rate limit)'));
+  assert.ok(body.includes('🦅 Eagles-i Review - REVIEW (partial: rate limit · Rules only, AI off)'));
   assert.ok(body.includes('Coverage: 0/0 files reviewed (0%)'));
   assert.ok(body.includes('0 ignore, 0 generated/lock, 0 binary or no patch, 0 over 1 MB'));
   assert.ok(body.includes('partial: rate limit'));
@@ -237,7 +237,7 @@ test('the findings list stops at 100 and shows how many are left', () => {
 
   assert.equal(
     coverageLine({ files: 0, total: 0, ai: false }),
-    'Coverage: 0/0 files reviewed (0%) · skipped: 0 ignore, 0 generated/lock, 0 binary or no patch, 0 over 1 MB · scan complete · AI pass off'
+    'Coverage: 0/0 files reviewed (0%) · skipped: 0 ignore, 0 generated/lock, 0 binary or no patch, 0 over 1 MB · scan complete · AI not configured (rules only)'
   );
 });
 
